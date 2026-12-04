@@ -54,6 +54,11 @@ const BarkApi = (() => {
     recipeSeal: (id, body) =>
       req(`/api/liquor/recipes/${id}/seal`, { method: "POST", body: JSON.stringify(body) }),
     seals: () => req("/api/liquor/seals"),
+    ratioList: (recipeId) => req(`/api/liquor/recipes/${recipeId}/ratios`),
+    ratioRecord: (recipeId, body) =>
+      req(`/api/liquor/recipes/${recipeId}/ratios`, { method: "POST", body: JSON.stringify(body) }),
+    ratioPromote: (shadowId) =>
+      req(`/api/liquor/ratios/${shadowId}/promote`, { method: "POST" }),
     batches: () => req("/api/tan/batches"),
     batchOpen: (body) => req("/api/tan/batches", { method: "POST", body: JSON.stringify(body) }),
     batchClose: (id, mode) =>

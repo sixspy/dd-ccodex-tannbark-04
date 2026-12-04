@@ -134,6 +134,28 @@ CREATE TABLE IF NOT EXISTS liquor_seal_events (
   memo TEXT NOT NULL DEFAULT ''
 );
 
+CREATE TABLE IF NOT EXISTS bath_ratio_entries (
+  id INTEGER PRIMARY KEY,
+  recipe_id INTEGER NOT NULL REFERENCES liquor_recipes(id),
+  seq INTEGER NOT NULL,
+  ratio_value REAL NOT NULL,
+  source TEXT NOT NULL DEFAULT '人工',
+  recorded_by TEXT NOT NULL DEFAULT '',
+  recorded_at TEXT NOT NULL,
+  UNIQUE(recipe_id, seq)
+);
+
+CREATE TABLE IF NOT EXISTS bath_ratio_shadow (
+  id INTEGER PRIMARY KEY,
+  recipe_id INTEGER NOT NULL REFERENCES liquor_recipes(id),
+  ratio_value REAL NOT NULL,
+  source TEXT NOT NULL DEFAULT '人工',
+  noted_by TEXT NOT NULL DEFAULT '',
+  noted_at TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT '待升正',
+  promoted_at TEXT NOT NULL DEFAULT ''
+);
+
 CREATE TABLE IF NOT EXISTS tan_batches (
   id INTEGER PRIMARY KEY,
   batch_code TEXT NOT NULL UNIQUE,

@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from backend import (
+    bath_ratio_flow,
     bath_temp_stub,
     bin_flow,
     cut_ship_flow,
@@ -111,6 +112,11 @@ class SealBody(BaseModel):
     memo: str = ""
 
 
+class RatioBody(BaseModel):
+    ratio_value: float
+    source: str = "人工"
+
+
 class BatchOpenBody(BaseModel):
     batch_code: str
     vat_id: int
@@ -163,6 +169,7 @@ def meta():
         "invariants": [
             "未封存鞣液配方禁止开正式鞣制结批",
             "未合格厚度检禁止裁样发运扣面积",
+            "铬浴封罐后禁手改浴比测值（只许影子预改，正式栏零触）",
         ],
         "stats": store.stats(conn()),
     }
@@ -358,6 +365,33 @@ def api_recipe_seal(
 def api_seals(authorization: str | None = Header(None), x_token: str | None = Header(None), recipe_id: int | None = None):
     _user(authorization, x_token)
     return {"ok": True, "items": liquor_seal_flow.list_seal_events(conn(), recipe_id)}
+
+
+@app.get("/api/liquor/recipes/{recipe_id}/ratios")
+def api_ratios(recipe_id: int, authorization: str | None = Header(None), x_token: str | None = Header(None)):
+    _user(authorization, x_token)
+    return {"ok": True, **bath_ratio_flow.list_ratios(conn(), recipe_id)}
+
+
+@app.post("/api/liquor/recipes/{recipe_id}/ratios")
+def api_ratio_record(
+    recipe_id: int,
+    body: RatioBody,
+    authorization: str | None = Header(None),
+    x_token: str | None = Header(None),
+):
+    user = _user(authorization, x_token, write=True)
+    data = bath_ratio_flow.record_ratio(
+        conn(), user, recipe_id=recipe_id, ratio_value=body.ratio_value, source=body.source
+    )
+    return {"ok": True, **data}
+
+
+@app.post("/api/liquor/ratios/{shadow_id}/promote")
+def api_ratio_promote(shadow_id: int, authorization: str | None = Header(None), x_token: str | None = Header(None)):
+    user = _user(authorization, x_token, write=True)
+    data = bath_ratio_flow.promote_shadow(conn(), user, shadow_id=shadow_id)
+    return {"ok": True, **data}
 
 
 @app.get("/api/tan/batches")

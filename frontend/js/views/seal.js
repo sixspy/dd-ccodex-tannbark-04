@@ -14,7 +14,18 @@ const ViewSeal = {
         note: "",
       },
       sealForm: { recipe_id: null, event_code: "", memo: "" },
+      ratioForm: { recipe_id: null, ratio_value: 1.2, source: "人工" },
+      ratioFormal: [],
+      ratioShadow: [],
     };
+  },
+  computed: {
+    curRecipe() {
+      return this.recipes.find((r) => r.id === Number(this.ratioForm.recipe_id)) || null;
+    },
+    curSealed() {
+      return !!(this.curRecipe && this.curRecipe.sealed);
+    },
   },
   async mounted() {
     await this.reload();
@@ -25,6 +36,45 @@ const ViewSeal = {
         const [r, s] = await Promise.all([BarkApi.recipes(), BarkApi.seals()]);
         this.recipes = r.items || [];
         this.seals = s.items || [];
+        await this.reloadRatios();
+      } catch (e) {
+        this.$emit("msg", e.message);
+      }
+    },
+    async reloadRatios() {
+      if (!this.ratioForm.recipe_id) {
+        this.ratioFormal = [];
+        this.ratioShadow = [];
+        return;
+      }
+      try {
+        const r = await BarkApi.ratioList(Number(this.ratioForm.recipe_id));
+        this.ratioFormal = r.formal || [];
+        this.ratioShadow = r.shadow || [];
+      } catch (e) {
+        this.$emit("msg", e.message);
+      }
+    },
+    async saveRatio() {
+      try {
+        const r = await BarkApi.ratioRecord(Number(this.ratioForm.recipe_id), {
+          ratio_value: Number(this.ratioForm.ratio_value),
+          source: this.ratioForm.source,
+        });
+        this.$emit(
+          "msg",
+          r.target === "shadow" ? "已封罐：手改已沉影子浴比匣，正式栏零触" : "浴比测值已记正式栏"
+        );
+        await this.reloadRatios();
+      } catch (e) {
+        this.$emit("msg", e.message);
+      }
+    },
+    async promoteRatio(id) {
+      try {
+        await BarkApi.ratioPromote(id);
+        this.$emit("msg", "影子浴比已升正入正式栏");
+        await this.reloadRatios();
       } catch (e) {
         this.$emit("msg", e.message);
       }
@@ -63,6 +113,42 @@ const ViewSeal = {
             <td>{{ r.recipe_code }}</td><td>{{ r.tannin_pct }}</td><td>{{ r.salt_pct }}</td>
             <td>{{ r.fatliquor_pct }}</td><td>{{ r.target_ph }}</td><td>{{ r.version }}</td>
             <td><span class="tag" :class="r.sealed?'ok':'bad'">{{ r.sealed?'已封存':'草案' }}</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="panel">
+      <h3>浴比台账</h3>
+      <p style="font-size:0.82rem;color:#c4a574;margin-bottom:10px">封罐章落下后手改浴比只许影子预改，正式栏零触；影子升正须未封罐。</p>
+      <div class="row">
+        <label>配方<select v-model="ratioForm.recipe_id" @change="reloadRatios"><option :value="null">选择配方</option>
+          <option v-for="r in recipes" :key="r.id" :value="r.id">{{ r.recipe_code }}</option></select></label>
+        <label>浴比<input type="number" step="0.01" v-model.number="ratioForm.ratio_value"/></label>
+        <template v-if="canWrite && ratioForm.recipe_id">
+          <button v-if="!curSealed" class="btn" @click="saveRatio">记正式测值</button>
+          <button v-else class="btn btn-ghost" @click="saveRatio">影子预改·不入正式栏</button>
+        </template>
+        <span v-if="curSealed" class="tag bad">已封·正式栏零触</span>
+      </div>
+      <h4>正式栏</h4>
+      <table class="data">
+        <thead><tr><th>序</th><th>浴比</th><th>来源</th><th>记录人</th><th>时间</th></tr></thead>
+        <tbody>
+          <tr v-for="e in ratioFormal" :key="e.id">
+            <td>{{ e.seq }}</td><td>{{ e.ratio_value }}</td><td>{{ e.source }}</td>
+            <td>{{ e.recorded_by }}</td><td>{{ e.recorded_at }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <h4>影子浴比匣</h4>
+      <table class="data">
+        <thead><tr><th>浴比</th><th>来源</th><th>预改人</th><th>时间</th><th>状态</th><th></th></tr></thead>
+        <tbody>
+          <tr v-for="s in ratioShadow" :key="s.id">
+            <td>{{ s.ratio_value }}</td><td>{{ s.source }}</td><td>{{ s.noted_by }}</td>
+            <td>{{ s.noted_at }}</td>
+            <td><span class="tag" :class="s.status==='待升正'?'wait':'ok'">{{ s.status }}</span></td>
+            <td><button class="btn btn-ghost" v-if="canWrite && !curSealed && s.status==='待升正'" @click="promoteRatio(s.id)">升正</button></td>
           </tr>
         </tbody>
       </table>

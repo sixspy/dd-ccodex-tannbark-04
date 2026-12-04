@@ -6,7 +6,10 @@ import sqlite3
 from datetime import datetime, timezone
 from typing import Any
 
-from backend import identity, policy
+from backend import identity, mutex, policy
+
+# 争用面：封罐与改比共用同一把实体锁（kind=封罐改比锁, ref=recipe_id）
+RATIO_LOCK_KIND = "封罐改比锁"
 
 
 def _now() -> str:
@@ -121,29 +124,36 @@ def seal_recipe(
     row = conn.execute("SELECT * FROM liquor_recipes WHERE id=?", (recipe_id,)).fetchone()
     if not row:
         raise policy.RuleError("配方不存在")
-    if row["sealed"]:
-        raise policy.RuleError("配方已封存")
-    if conn.execute(
-        "SELECT id FROM liquor_seal_events WHERE event_code=?", (event_code,)
-    ).fetchone():
-        raise policy.RuleError("封存单号重复")
-    chk = _checksum(row)
-    conn.execute(
-        """
-        INSERT INTO liquor_seal_events (recipe_id, event_code, checksum, sealed_by, sealed_at, memo)
-        VALUES (?, ?, ?, ?, ?, ?)
-        """,
-        (recipe_id, event_code, chk, user["display_name"], _now(), memo or ""),
-    )
-    conn.execute(
-        """
-        UPDATE liquor_recipes SET sealed=1, seal_ref=?, sealed_at=?, sealed_by=?
-        WHERE id=?
-        """,
-        (event_code, _now(), user["display_name"], recipe_id),
-    )
-    conn.commit()
-    identity.audit(conn, user["username"], "封存鞣液配方", event_code)
+    # 占锁「封罐改比锁」：封罐章落下与浴比改写互斥，防并发骑缝
+    mutex.acquire(conn, RATIO_LOCK_KIND, recipe_id, user["username"])
+    try:
+        # 锁内重核封罐态（另一请求可能已抢先落章）
+        row = conn.execute("SELECT * FROM liquor_recipes WHERE id=?", (recipe_id,)).fetchone()
+        if row["sealed"]:
+            raise policy.RuleError("配方已封存")
+        if conn.execute(
+            "SELECT id FROM liquor_seal_events WHERE event_code=?", (event_code,)
+        ).fetchone():
+            raise policy.RuleError("封存单号重复")
+        chk = _checksum(row)
+        conn.execute(
+            """
+            INSERT INTO liquor_seal_events (recipe_id, event_code, checksum, sealed_by, sealed_at, memo)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (recipe_id, event_code, chk, user["display_name"], _now(), memo or ""),
+        )
+        conn.execute(
+            """
+            UPDATE liquor_recipes SET sealed=1, seal_ref=?, sealed_at=?, sealed_by=?
+            WHERE id=?
+            """,
+            (event_code, _now(), user["display_name"], recipe_id),
+        )
+        conn.commit()
+        identity.audit(conn, user["username"], "封存鞣液配方", event_code)
+    finally:
+        mutex.release(conn, RATIO_LOCK_KIND, recipe_id, user["username"])
     return {
         "recipe": dict(conn.execute("SELECT * FROM liquor_recipes WHERE id=?", (recipe_id,)).fetchone()),
         "checksum": chk,
@@ -181,3 +191,15 @@ def require_sealed(conn: sqlite3.Connection, recipe_id: int) -> sqlite3.Row:
     if not row["sealed"]:
         raise policy.RuleError("未封存鞣液配方禁止开正式鞣制结批")
     return row
+
+
+def seal_state(conn: sqlite3.Connection, recipe_id: int) -> sqlite3.Row:
+    """封罐态核验入口：配方不存在即拒，供浴比台账等邻服务调用。"""
+    row = conn.execute("SELECT * FROM liquor_recipes WHERE id=?", (recipe_id,)).fetchone()
+    if not row:
+        raise policy.RuleError("配方不存在")
+    return row
+
+
+def is_sealed(conn: sqlite3.Connection, recipe_id: int) -> bool:
+    return bool(seal_state(conn, recipe_id)["sealed"])

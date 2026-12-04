@@ -43,6 +43,17 @@ def require_non_negative(n: float, label: str) -> float:
 PICKLE_PH_MIN = 1.8
 PICKLE_PH_MAX = 3.2
 
+# 浴比合理区间（演示口径）
+BATH_RATIO_MIN = 0.2
+BATH_RATIO_MAX = 5.0
+
+
+def require_bath_ratio(n: float) -> float:
+    x = require_positive(n, "浴比")
+    if x < BATH_RATIO_MIN or x > BATH_RATIO_MAX:
+        raise RuleError(f"浴比须在 {BATH_RATIO_MIN}～{BATH_RATIO_MAX} 之间")
+    return x
+
 # 厚度检选合格带（毫米）
 GAUGE_THICK_MIN = 0.9
 GAUGE_THICK_MAX = 1.6

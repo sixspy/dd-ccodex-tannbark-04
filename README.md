@@ -30,4 +30,5 @@ pytest -q
 
 1. 未封存鞣液配方禁止开**正式**鞣制结批。
 2. 未合格厚度检禁止裁样发运扣皮面积。
-3. 外置 pH 计 / 浴温探头为具名空桩（`backend/ph_stub.py`、`backend/bath_temp_stub.py`）。
+3. 铬浴封罐后禁手改浴比测值：只许影子预改入影子浴比匣，正式栏零触；升正须未封罐且原子迁入。
+4. 外置 pH 计 / 浴温探头为具名空桩（`backend/ph_stub.py`、`backend/bath_temp_stub.py`）。
